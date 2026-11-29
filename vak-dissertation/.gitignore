@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+vak_work/
+vak_output/
+samples/
+*-workspace/

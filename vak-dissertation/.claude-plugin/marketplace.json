@@ -1,0 +1,20 @@
+{
+  "name": "vak-dissertation",
+  "owner": {
+    "name": "VVOMakarova"
+  },
+  "metadata": {
+    "description": "Скиллы для подготовки диссертационных материалов к защите по требованиям ВАК",
+    "version": "0.1.0"
+  },
+  "plugins": [
+    {
+      "name": "vak-dissertation",
+      "source": "./plugins/vak-dissertation",
+      "description": "Проверка и исправление оформления диссертации, автореферата и списка публикаций (.docx) по требованиям ВАК, ГОСТ Р 7.0.11-2011, ГОСТ Р 7.0.100-2018 и практике конкретного диссертационного совета. Команды START и ДАЛЕЕ.",
+      "version": "0.1.0",
+      "category": "productivity",
+      "keywords": ["диссертация", "ВАК", "ГОСТ", "автореферат", "dissertation", "thesis", "docx"]
+    }
+  ]
+}
