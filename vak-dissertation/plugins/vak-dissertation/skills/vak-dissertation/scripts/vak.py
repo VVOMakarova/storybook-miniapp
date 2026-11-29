@@ -150,6 +150,24 @@ def _run_checks(work, session, prof, files, pages=True):
     return findings, models, infos
 
 
+def _apply_adjust(work, findings):
+    """WORK/adjust.json: [{"match": {"doc": .., "category": .., "found": "подстрока"}, "action": "drop" | "set", "set": {...}, "reason": ".."}]"""
+    rules = _load(os.path.join(work, "adjust.json"), []) or []
+    out = []
+    for f in findings:
+        keep = True
+        for r in rules:
+            m = r.get("match", {})
+            if all((str(v).lower() in str(f.get(k, "")).lower()) if k == "found" else f.get(k) == v for k, v in m.items()):
+                if r.get("action") == "drop":
+                    keep = False
+                elif r.get("action") == "set":
+                    f.update(r.get("set", {}))
+        if keep:
+            out.append(f)
+    return out
+
+
 def _files(work, session):
     files = {}
     for k, v in (session.get("files") or {}).items():
@@ -201,6 +219,7 @@ def cmd_check(a):
         f.setdefault("count", None)
         f.setdefault("where", "")
     findings += extra
+    findings = _apply_adjust(work, findings)
     _dump(findings, os.path.join(work, "findings.json"))
     _dump({k: {kk: vv for kk, vv in (v or {}).items() if kk != "lines"} for k, v in infos.items()}, os.path.join(work, "title_info.json"))
     out = _out_dir(work, session)
@@ -266,6 +285,7 @@ def cmd_fix(a):
         if os.path.exists(tmp):
             os.remove(tmp)
     after, _, _ = _run_checks(work, session, prof, outputs, pages=not a.no_pages)
+    after = _apply_adjust(work, after)
     # находки, добавленные Claude вручную, переносим как «осталось» (если не исправлены правками)
     _dump(after, os.path.join(work, "findings_after.json"))
     _dump({"logs": logs, "warnings": warnings, "outputs": outputs}, os.path.join(work, "changes.json"))

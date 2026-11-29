@@ -107,6 +107,9 @@ def check_entry(text, profile):
         issues.append(("city_abbr", "сокращённое название города издания (по профилю — полностью: «Москва :»)", True))
     if city_style == "abbrev" and re.search(r"(Москва|Санкт-Петербург)\s*:", no_url):
         issues.append(("city_full", "полное название города (по профилю — сокращённо: «М. :»)", True))
+    head = no_url.split("//")[0]
+    if re.match(r"^[А-ЯЁA-Z][а-яёa-z'’\-]+,?\s+[А-ЯЁA-Z]\.", t) and " / " not in head and not re.search(r"\s/\s?[А-ЯЁA-Z]\.", head):
+        issues.append(("no_resp", "нет сведений об ответственности после заглавия («/ И. И. Иванов»)", "llm"))
     if re.search(r"[^\s/]//|//[^\s/]", no_url):
         issues.append(("slash_spacing", "знак «//» без пробелов", True))
     return issues

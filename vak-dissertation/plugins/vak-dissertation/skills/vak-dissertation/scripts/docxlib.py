@@ -71,7 +71,7 @@ def para_text(p_el):
             out.append("\t")
         elif tag == qn("w:br"):
             if el.get(qn("w:type")) not in ("page", "column"):
-                out.append(" ")
+                out.append("\n")
     return "".join(out)
 
 
@@ -629,7 +629,7 @@ class DocModel:
                     seen_text = False
                 seen_text = seen_text or bool(t)
                 if t and (page is None or (page == 0 and cur_page == 0) or (page == 1 and cur_page >= 1)):
-                    lines.append(t)
+                    lines.extend(x for x in (re.sub(r"[ \t\xa0]+", " ", y).strip() for y in item.text.split("\n")) if x)
                 if item.page_break and not page_break_at_start(item.el):
                     cur_page += 1
                     seen_text = False
@@ -637,9 +637,10 @@ class DocModel:
                 if not started and self.paras and self.paras[0].region != "front":
                     break
                 for tp in item.iter(qn("w:p")):
-                    t = re.sub(r"\s+", " ", para_text(tp)).strip()
+                    raw = para_text(tp)
+                    t = re.sub(r"\s+", " ", raw).strip()
                     if t and (page is None or (page == 0 and cur_page == 0) or (page == 1 and cur_page >= 1)):
-                        lines.append(t)
+                        lines.extend(x for x in (re.sub(r"[ \t\xa0]+", " ", y).strip() for y in raw.split("\n")) if x)
                     seen_text = seen_text or bool(t)
                     if has_page_break(tp):
                         cur_page += 1

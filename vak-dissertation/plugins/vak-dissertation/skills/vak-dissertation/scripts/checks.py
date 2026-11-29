@@ -476,6 +476,14 @@ def extract_title_info(m, page=0):
             if re.search(r"на\s+правах\s+рукописи|^УДК", ln, re.I):
                 continue
             title.append(ln)
+    org_rx = r"университет|институт|академи|учреждени|министерств|федеральн|образовани|РАН\b|центр"
+    title = [ln for ln in title if not re.search(org_rx, ln, re.I)]
+    if not title or len(" ".join(title)) <= 10:
+        # ФИО не найдено или между ним и степенью пусто: берём строки, набранные прописными
+        def mostly_upper(ln):
+            letters = [c for c in ln if c.isalpha()]
+            return len(letters) > 12 and sum(c.isupper() for c in letters) / len(letters) > 0.8
+        title = [ln for ln in lines if mostly_upper(ln) and not re.search(org_rx + r"|АВТОРЕФЕРАТ|ДИССЕРТАЦИ|НА ПРАВАХ", ln, re.I)]
     info["title"] = " ".join(title).strip() if title and len(" ".join(title)) > 10 else None
     org = [ln for ln in lines[:8] if re.search(r"университет|институт|академи|учреждени|центр|организаци|министерств|РАН\b", ln, re.I)]
     info["org"] = " ".join(org) if org else None
@@ -527,7 +535,7 @@ def check_title(m, prof, F, doc_type, session):
     if info["year"] is None:
         F.add(what, MAJOR, "внизу титула не найден год", "место (город) и год", "ГОСТ Р 7.0.11-2011", "manual", "Добавьте город и год.")
     elif info["year"] not in (year, year + 1):
-        F.add(what, REC, f"год на титуле: {info['year']}", f"{year} (год представления работы)", "ГОСТ Р 7.0.11-2011", "manual",
+        F.add(what, REC, f"год на титуле: {info['year']}", "год представления работы в совет (уточните)", "ГОСТ Р 7.0.11-2011", "manual",
               "Проверьте год на титульном листе.")
     if doc_type == "autoreferat":
         back = " ".join(m.front_lines(1)) or " ".join(lines)
@@ -602,6 +610,10 @@ def check_captions(m, prof, F):
         if bad_sep:
             F.add(what, MAJOR, f"{_cnt(len(bad_sep), forms)}: разделитель после номера не «{want_sep}»",
                   f"«{want_label} 1.1 {want_sep} Название»", prof.src(f"captions.{kind}_separator"), "auto", "Заменить разделитель на тире.", bad_sep)
+        dot_end = [p for p, _ in numbering if re.search(r"[^.]\.\s*$", p.text)]
+        if dot_end:
+            F.add(what, REC, f"{_cnt(len(dot_end), forms)}: точка в конце подписи", "без точки в конце", "ГОСТ 7.32-2017", "auto",
+                  "Удалить точку.", dot_end)
         if bad_al:
             F.add(what, REC, f"{_cnt(len(bad_al), forms)}: выравнивание не {human(prof.get(f'captions.{kind}_alignment'))}",
                   human(prof.get(f"captions.{kind}_alignment")), prof.src(f"captions.{kind}_alignment"), "auto", "Выровнять подписи.", bad_al)
@@ -734,7 +746,7 @@ def check_bibliography(m, prof, F):
             per_issue[(code, desc, fixable)].append(p)
     sev_map = {"no_year": MAJOR, "access_date": MAJOR, "url_prefix": MAJOR, "no_pages": MAJOR, "no_extent": REC,
                "old_marker": REC, "hyphen_dash": REC, "page_range": REC, "no_comma": MAJOR, "initials_space": REC,
-               "city_abbr": REC, "city_full": REC, "slash_spacing": REC}
+               "city_abbr": REC, "city_full": REC, "slash_spacing": REC, "no_resp": REC}
     for (code, desc, fixable), paras in sorted(per_issue.items(), key=lambda kv: SEV_ORDER[sev_map.get(kv[0][0], REC)]):
         fix = "auto" if fixable is True else ("llm" if fixable == "llm" else "manual")
         how = {"auto": "Исправит скрипт на этапе ДАЛЕЕ.", "llm": "Записи будут переписаны по ГОСТ Р 7.0.100-2018 на этапе ДАЛЕЕ.",
@@ -924,7 +936,7 @@ def claimed_publications(m, keys):
         mt = re.search(r"(\d+)\s+(научн\w+\s+|печатн\w+\s+)?(работ|публикаци|стат|труд)", s)
         if mt and total is None:
             total = int(mt.group(1))
-        mv = re.search(r"(\d+)[^.;]{0,90}?(вак|рецензируем|перечн|scopus|web of science)", s)
+        mv = re.search(r"в\s+том\s+числе\s+(\d+)", s) or re.search(r"(\d+)(?:(?!\d)[^.;]){0,90}?(вак|рецензируем|перечн|scopus|web of science)", s)
         if mv and vak is None:
             vak = int(mv.group(1))
     return total, vak
@@ -1000,8 +1012,9 @@ def check_publications_doc(m, prof, F, session):
                   "графы: № п/п; наименование работы, её вид; форма работы; выходные данные; объём; соавторы",
                   "распространённая форма «Список научных трудов» (уточните форму в совете)", "manual", "Сверьте с формой, принятой в организации.")
     all_txt = " ".join(p.text for p in m.paras)
-    if not re.search(r"соискател", all_txt, re.I) or not re.search(r"список\s+верен", all_txt, re.I):
-        F.add("Список публикаций", REC, "нет строк для подписей («Соискатель», «Список верен: учёный секретарь / научный руководитель»)",
+    miss_sign = [x for x, rx in (("«Соискатель ____ И. О. Фамилия»", r"соискател"), ("«Список верен: учёный секретарь (научный руководитель) ____»", r"список\s+верен")) if not re.search(rx, all_txt, re.I)]
+    if miss_sign:
+        F.add("Список публикаций", REC, "нет строки для подписи: " + "; ".join(miss_sign),
               "подписи соискателя и заверяющего лица", "практика организаций", "manual", "Добавьте строки подписей, если их требует совет.")
     # оформление записей (берём «выходные данные»)
     per_issue = defaultdict(int)
@@ -1098,8 +1111,12 @@ def cross_check(models, infos, prof, F, session):
                   "Положение о присуждении учёных степеней", "manual", "Исправьте число публикаций в тексте или перечне.")
         need = prof.get("publications.min_vak")
         if vak is not None and need and vak < need:
-            F.add("Публикации ВАК", CRIT, f"в {name} заявлено {vak} публикаций в рецензируемых изданиях", f"не менее {need}",
+            F.add("Публикации ВАК", CRIT, f"в {name} заявлено публикаций в рецензируемых изданиях: {vak}", f"не менее {need}",
                   prof.src("publications.min_vak"), "manual", "Недостаточно публикаций для допуска к защите.")
+        vak_marked = [e for e in doc_pubs if VAK_MARK_RE.search(e[1]) or VAK_MARK_RE.search(e[2] or "")] if doc_pubs else []
+        if vak is not None and doc_pubs and vak_marked and vak != len(vak_marked):
+            F.add("Публикации ВАК", MAJOR, f"в {name} заявлено публикаций в рецензируемых изданиях: {vak}, в списке трудов отмечено: {len(vak_marked)}",
+                  "цифры совпадают", "Положение о присуждении учёных степеней", "manual", "Приведите цифры к фактическому перечню.")
         if vak is None and total:
             F.add("Публикации ВАК", MANUAL, f"в {name} не указано число публикаций в изданиях из перечня ВАК",
                   "«… в том числе N в рецензируемых научных изданиях, рекомендованных ВАК»", "практика советов", "manual",

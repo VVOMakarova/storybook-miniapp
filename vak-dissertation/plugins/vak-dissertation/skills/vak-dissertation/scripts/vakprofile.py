@@ -206,9 +206,9 @@ def build(refs, overrides=None, session=None):
     for k in ("page.margin_left_mm", "page.margin_right_mm", "page.margin_top_mm", "page.margin_bottom_mm",
               "body.font_size_pt", "body.line_spacing", "body.first_line_indent_cm", "page.width_mm", "page.height_mm",
               "page_numbers.position", "page_numbers.alignment", "headings.chapter_new_page"):
-        # для этих ключей значения диссертации не наследуются (если их задали не требования совета)
-        if k not in ov_main:
-            inherit.pop(k, None)
+        # параметры страницы и текста диссертации к автореферату не применяются:
+        # для автореферата их задают только ключи с префиксом aref: или эталонные авторефераты
+        inherit.pop(k, None)
     aref = _build(aref_refs, ov_aref, src_aref, session, {**{k: v for k, v in inherit.items()}, **AREF_DEFAULTS})
     main["notes"] = ov_notes
     main["aref"] = {"values": aref["values"], "sources": aref["sources"], "conflicts": aref["conflicts"],

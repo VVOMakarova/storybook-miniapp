@@ -169,6 +169,12 @@ def build_check_report(path, session, profile_data, findings, files):
         for c in profile_data["conflicts"]:
             doc.add_paragraph(c, style="List Bullet")
 
+    if profile_data.get("notes"):
+        doc.add_paragraph()
+        doc.add_paragraph("Требования совета, которые проверены вручную или требуют уточнения:").runs[0].bold = True
+        for n in profile_data["notes"]:
+            doc.add_paragraph(n, style="List Bullet")
+
     sec_no = 4
     for d in ("dissertation", "autoreferat", "publications", "cross"):
         items = [f for f in findings if f["doc"] == d]
@@ -185,12 +191,13 @@ def build_check_report(path, session, profile_data, findings, files):
                widths=[9, 27, 25, 56, 45, 40, 37, 28], sev_col=1)
 
     doc.add_heading(f"{sec_no}. Что нужно сделать вручную", level=1)
-    manual = [f for f in findings if f["fix"] == "manual" and f["severity"] in (CRIT, MAJOR)]
+    manual = [f for f in findings if f["fix"] == "manual" and f["severity"] in (CRIT, MAJOR, MANUAL)]
     if manual:
         for f in sorted(manual, key=lambda f: SEV_ORDER[f["severity"]]):
             doc.add_paragraph(f"[{DOC_NAMES[f['doc']]}] {f['category']}: {f['found']}. {f.get('how', '')}", style="List Number")
     else:
         doc.add_paragraph("Критичных и существенных нарушений, требующих ручной работы, не выявлено.")
+    doc.add_paragraph("Рекомендации, которые нужно выполнить вручную, указаны в таблицах выше (графа «Исправление»).").runs[0].italic = True
     sec_no += 1
     doc.add_heading(f"{sec_no}. Ограничения проверки", level=1)
     for t in ("Скилл не оценивает научное содержание и не заменяет проверку в системе «Антиплагиат».",
